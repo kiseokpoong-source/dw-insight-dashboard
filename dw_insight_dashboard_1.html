@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DW 인사이트 분석기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Segoe UI', sans-serif; background:#0D1117; color:#C9D1D9; min-height:100vh; }
+
+/* 탑바 */
+.topbar { background:#161B22; border-bottom:1px solid #30363D; padding:14px 28px; display:flex; align-items:center; justify-content:space-between; }
+.logo { font-size:18px; font-weight:700; color:#58A6FF; }
+.logo span { color:#3FB950; }
+
+/* 입력 패널 */
+.input-panel { background:#161B22; border-bottom:1px solid #30363D; padding:20px 28px; }
+.input-grid { display:grid; grid-template-columns:1fr 300px; gap:16px; align-items:start; }
+.field-label { font-size:12px; color:#8B949E; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.5px; }
+textarea { width:100%; height:120px; background:#0D1117; border:1px solid #30363D; border-radius:8px; color:#C9D1D9; font-size:13px; padding:10px 12px; resize:vertical; font-family:inherit; }
+textarea:focus { outline:none; border-color:#58A6FF; }
+.right-panel { display:flex; flex-direction:column; gap:10px; }
+input[type=password] { width:100%; background:#0D1117; border:1px solid #30363D; border-radius:8px; color:#C9D1D9; font-size:13px; padding:10px 12px; }
+input[type=password]:focus { outline:none; border-color:#58A6FF; }
+.count-row { display:flex; gap:8px; align-items:center; }
+select { background:#0D1117; border:1px solid #30363D; border-radius:8px; color:#C9D1D9; font-size:13px; padding:8px 12px; flex:1; }
+.run-btn { width:100%; padding:12px; background:#1F6FEB; border:none; border-radius:8px; color:#fff; font-size:14px; font-weight:600; cursor:pointer; transition:background .2s; }
+.run-btn:hover { background:#388BFD; }
+.run-btn:disabled { background:#21262D; color:#8B949E; cursor:not-allowed; }
+
+/* 진행상황 */
+.progress-bar-wrap { height:4px; background:#21262D; border-radius:2px; margin-top:12px; display:none; }
+.progress-bar { height:100%; background:#1F6FEB; border-radius:2px; transition:width .3s; width:0%; }
+.progress-text { font-size:12px; color:#8B949E; margin-top:6px; }
+
+/* 메인 */
+.main { max-width:1400px; margin:0 auto; padding:24px 28px; display:none; }
+
+/* 통계 */
+.stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:20px; }
+.stat-card { background:#161B22; border:1px solid #30363D; border-radius:10px; padding:18px; text-align:center; }
+.stat-num { font-size:32px; font-weight:700; color:#58A6FF; }
+.stat-label { font-size:12px; color:#8B949E; margin-top:4px; }
+
+/* 차트 */
+.charts-row { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
+.chart-box { background:#161B22; border:1px solid #30363D; border-radius:10px; padding:18px; }
+.chart-title { font-size:13px; font-weight:600; color:#F0F6FF; margin-bottom:14px; }
+
+/* 타산업 */
+.cross-section { background:#161B22; border:1px solid #F0883E33; border-radius:10px; padding:18px; margin-bottom:20px; }
+.cross-item { padding:8px 0; border-bottom:1px solid #21262D; display:flex; gap:12px; }
+.cross-item:last-child { border-bottom:none; }
+.cross-tech { font-size:13px; color:#F0883E; min-width:180px; }
+.cross-src { font-size:12px; color:#8B949E; }
+
+/* 필터 */
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+.section-title { font-size:15px; font-weight:700; color:#F0F6FF; }
+.filter-row { display:flex; gap:6px; flex-wrap:wrap; }
+.filter-btn { padding:5px 12px; border:1px solid #30363D; border-radius:20px; background:transparent; color:#8B949E; cursor:pointer; font-size:12px; transition:all .2s; }
+.filter-btn.active, .filter-btn:hover { border-color:#58A6FF; color:#58A6FF; background:#1C2A3A; }
+.dl-btn { padding:6px 14px; background:#1A3A2A; border:1px solid #3FB950; border-radius:6px; color:#3FB950; font-size:12px; cursor:pointer; }
+
+/* 카드 */
+.cards-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(360px,1fr)); gap:14px; margin-top:14px; }
+.card { background:#161B22; border:1px solid #30363D; border-radius:10px; overflow:hidden; transition:border-color .2s; }
+.card:hover { border-color:#58A6FF; }
+.card-header { padding:14px 16px; background:#0D1117; border-bottom:1px solid #21262D; }
+.card-title { font-size:13px; font-weight:600; color:#F0F6FF; margin-bottom:8px; line-height:1.4; }
+.card-meta { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.badge { font-size:11px; padding:2px 8px; border-radius:20px; }
+.badge.ok { background:#1A3A2A; color:#3FB950; }
+.badge.fail { background:#3A1A1A; color:#F85149; }
+.cat-badge { font-size:11px; padding:2px 8px; border-radius:20px; background:#1C2A3A; color:#58A6FF; }
+.score-badge { font-size:11px; font-weight:700; }
+.card-body { padding:14px 16px; }
+.sec-label { font-size:10px; color:#8B949E; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px; }
+.insight-text { font-size:12px; color:#C9D1D9; line-height:1.6; margin-bottom:10px; }
+.req-list { margin:0 0 10px 14px; }
+.req-list li { font-size:11px; color:#8B949E; margin-bottom:2px; }
+.tags-row, .keywords-row { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px; }
+.tag { font-size:11px; padding:2px 8px; background:#21262D; border:1px solid #30363D; border-radius:20px; color:#C9D1D9; }
+.keyword { font-size:11px; padding:2px 6px; background:#1C2A3A; border-radius:4px; color:#58A6FF; }
+.cross-badge { font-size:11px; color:#F0883E; margin-top:6px; padding:5px 8px; background:#2A1A0A; border-radius:5px; border-left:2px solid #F0883E; }
+
+/* 로그 */
+.log-box { background:#0D1117; border:1px solid #21262D; border-radius:8px; padding:12px; margin-top:10px; font-size:12px; color:#8B949E; font-family:monospace; max-height:120px; overflow-y:auto; display:none; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo">🔍 DW 인사이트 <span>분석기</span></div>
+  <div style="font-size:12px;color:#8B949E;">Detailing World Forum Analyzer</div>
+</div>
+
+<div class="input-panel">
+  <div class="input-grid">
+    <div>
+      <div class="field-label">DW 검색결과 전체 붙여넣기 (제목 자동 추출, 최대 40개)</div>
+      <textarea id="titlesInput" placeholder="DW 검색결과 전체 복사해서 붙여넣기 하세요!
+제목만 자동으로 추출해요.
+
+예시:
+Shampoo through the foam gun
+Pre-wash stages: Washing, Drying, Clay &amp; Detailing
+Does anyone regularly apply shampoo...
+26
+758
+BRUN · Jun 7, 2026"></textarea>
+    </div>
+    <div class="right-panel">
+      <div>
+        <div class="field-label">Anthropic API 키</div>
+        <input type="password" id="apiKey" placeholder="sk-ant-api03-...">
+      </div>
+      <div class="count-row">
+        <div style="flex:1">
+          <div class="field-label">최대 처리 수</div>
+          <select id="maxCount">
+            <option value="10">10개</option>
+            <option value="20">20개</option>
+            <option value="30">30개</option>
+            <option value="40" selected>40개</option>
+          </select>
+        </div>
+      </div>
+      <button class="run-btn" id="runBtn" onclick="startAnalysis()">▶ 분석 시작</button>
+      <div class="progress-bar-wrap" id="progressWrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+      <div class="progress-text" id="progressText"></div>
+    </div>
+  </div>
+  <div class="log-box" id="logBox"></div>
+</div>
+
+<div class="main" id="mainDash">
+
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-num" id="statTotal">0</div><div class="stat-label">총 스레드</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:#3FB950" id="statFound">0</div><div class="stat-label">검색 성공</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:#F85149" id="statFail">0</div><div class="stat-label">검색 실패</div></div>
+    <div class="stat-card"><div class="stat-num" style="color:#F0883E" id="statScore">0</div><div class="stat-label">평균 중요도</div></div>
+  </div>
+
+  <div class="charts-row">
+    <div class="chart-box">
+      <div class="chart-title">📊 카테고리 분포</div>
+      <canvas id="catChart" height="200"></canvas>
+    </div>
+    <div class="chart-box">
+      <div class="chart-title">🏷️ 브랜드 언급 빈도 Top 10</div>
+      <canvas id="brandChart" height="200"></canvas>
+    </div>
+  </div>
+
+  <div class="cross-section" id="crossSection" style="display:none">
+    <div class="chart-title">🔬 타 산업 기술 언급</div>
+    <div id="crossList"></div>
+  </div>
+
+  <div style="margin-bottom:20px;">
+    <div class="section-header">
+      <div class="section-title">📋 스레드별 인사이트</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <div class="filter-row" id="filterRow"></div>
+        <button class="dl-btn" onclick="downloadExcel()">⬇ 엑셀</button>
+      </div>
+    </div>
+    <div class="cards-grid" id="cardsGrid"></div>
+  </div>
+
+</div>
+
+<script>
+let allResults = [];
+let catChartInst = null;
+let brandChartInst = null;
+
+function log(msg) {
+  const box = document.getElementById('logBox');
+  box.style.display = 'block';
+  box.innerHTML += msg + '<br>';
+  box.scrollTop = box.scrollHeight;
+}
+
+async function callClaude(apiKey, title) {
+  const systemPrompt = `You are an expert automotive detailing product analyst.
+When given a forum thread title from Detailing World (UK), search the web for it and analyze.
+Return ONLY a JSON object with this structure (no markdown, no extra text):
+{
+  "found": true,
+  "url": "url or empty",
+  "main_topic": "Korean 2-3 sentences",
+  "brands_mentioned": [{"name": "brand", "count": 1, "sentiment": "positive"}],
+  "user_requirements": ["Korean req 1", "Korean req 2"],
+  "complaints": ["Korean complaint 1"],
+  "top_products": [{"product": "name", "reason": "Korean reason"}],
+  "keywords": ["kw1", "kw2", "kw3"],
+  "category": "Pure샴푸 or SiO2샴푸 or 산성샴푸 or 폼건세차 or 일반추천 or 비교리뷰 or 기타",
+  "cross_industry_tech": ["tech if mentioned, else empty"],
+  "insight": "Korean 2-3 sentence product development insight",
+  "importance_score": 7
+}`;
+
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1500,
+      tools: [{ type: 'web_search_20250305', name: 'web_search' }],
+      system: systemPrompt,
+      messages: [{ role: 'user', content: `Search and analyze this Detailing World thread: "${title}" site:detailingworld.co.uk` }]
+    })
+  });
+
+  const data = await res.json();
+  const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}') + 1;
+  if (start >= 0 && end > start) {
+    const parsed = JSON.parse(text.slice(start, end));
+    parsed.title = title;
+    return parsed;
+  }
+  throw new Error('JSON 파싱 실패');
+}
+
+function extractTitles(raw) {
+  // DW 검색결과 복사 형식에서 제목만 추출
+  // 패턴: 제목 → 카테고리(Pre-wash stages: ...) → 미리보기 → 숫자(댓글수) → 숫자(조회수) → 작성자·날짜
+  const lines = raw.split('\n').map(l => l.trim()).filter(l => l);
+  const titles = [];
+  
+  // 제외할 패턴들
+  const skipPatterns = [
+    /^Pre-wash stages:/,
+    /^Washing,/,
+    /^\d+$/,                          // 숫자만 (댓글수, 조회수)
+    /^\d+[KM]$/,                      // 1.4K, 24K 등
+    /^[\w\s]+ · (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/,  // 작성자 · 날짜
+    /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d+,?\s+\d{4}/,
+    /^Clean and Shiny$/,
+    /^(Discussions|Showcase|Albums|Media|Tags|Marketplace)$/,
+    /^\d+-\d+ of \d+ Results/,
+    /^Filters|Sort By/,
+    /^1 of \d+/,
+  ];
+  
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    
+    // 스킵 패턴 체크
+    if (skipPatterns.some(p => p.test(line))) continue;
+    
+    // 너무 짧거나 긴 줄 제외
+    if (line.length < 5 || line.length > 200) continue;
+    
+    // 미리보기 텍스트 제외 (소문자로 시작하거나 너무 긴 문장)
+    if (line.length > 80 && !line.match(/^[A-Z가-힣]/)) continue;
+    
+    // 중복 제외
+    if (titles.includes(line)) continue;
+    
+    titles.push(line);
+  }
+  
+  return titles;
+}
+
+async function startAnalysis() {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const raw = document.getElementById('titlesInput').value.trim();
+  const maxCount = parseInt(document.getElementById('maxCount').value);
+
+  if (!apiKey) { alert('API 키를 입력해주세요!'); return; }
+  if (!raw) { alert('제목을 입력해주세요!'); return; }
+
+  // 제목 자동 추출
+  const titles = extractTitles(raw).slice(0, maxCount);
+  
+  if (titles.length === 0) { alert('제목을 찾을 수 없어요! 텍스트를 확인해주세요.'); return; }
+  
+  // 추출된 제목 미리보기 표시
+  log(`📋 추출된 제목 ${titles.length}개:`);
+  titles.forEach((t, i) => log(`  ${i+1}. ${t.slice(0,60)}`));
+  log('---');
+
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('runBtn').textContent = '분석 중...';
+  document.getElementById('progressWrap').style.display = 'block';
+  document.getElementById('logBox').innerHTML = '';
+  document.getElementById('mainDash').style.display = 'none';
+  allResults = [];
+
+  for (let i = 0; i < titles.length; i++) {
+    const title = titles[i];
+    const pct = Math.round((i / titles.length) * 100);
+    document.getElementById('progressBar').style.width = pct + '%';
+    document.getElementById('progressText').textContent = `[${i+1}/${titles.length}] ${title.slice(0,40)}...`;
+    log(`[${i+1}/${titles.length}] 분석 중: ${title.slice(0,50)}`);
+
+    try {
+      const result = await callClaude(apiKey, title);
+      allResults.push(result);
+      log(`  ✅ 완료 (중요도: ${result.importance_score}/10)`);
+    } catch(e) {
+      allResults.push({ title, found: false, url: '', main_topic: '', brands_mentioned: [],
+        user_requirements: [], complaints: [], top_products: [], keywords: [],
+        category: '기타', cross_industry_tech: [], insight: `실패: ${e.message}`, importance_score: 0 });
+      log(`  ❌ 실패: ${e.message}`);
+    }
+
+    if (i < titles.length - 1) await new Promise(r => setTimeout(r, 1500));
+  }
+
+  document.getElementById('progressBar').style.width = '100%';
+  document.getElementById('progressText').textContent = `완료! ${titles.length}개 분석됨`;
+  document.getElementById('runBtn').disabled = false;
+  document.getElementById('runBtn').textContent = '▶ 다시 분석';
+
+  renderDashboard();
+}
+
+function renderDashboard() {
+  const results = allResults;
+  const total = results.length;
+  const found = results.filter(r => r.found).length;
+  const avgScore = total ? (results.reduce((s, r) => s + (r.importance_score || 0), 0) / total).toFixed(1) : 0;
+
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statFound').textContent = found;
+  document.getElementById('statFail').textContent = total - found;
+  document.getElementById('statScore').textContent = avgScore;
+  document.getElementById('mainDash').style.display = 'block';
+
+  // 카테고리 집계
+  const cats = {};
+  results.forEach(r => { const c = r.category || '기타'; cats[c] = (cats[c] || 0) + 1; });
+
+  // 브랜드 집계
+  const brands = {};
+  results.forEach(r => (r.brands_mentioned || []).forEach(b => {
+    brands[b.name] = (brands[b.name] || 0) + (b.count || 1);
+  }));
+  const topBrands = Object.entries(brands).sort((a,b) => b[1]-a[1]).slice(0, 10);
+
+  // 차트
+  if (catChartInst) catChartInst.destroy();
+  if (brandChartInst) brandChartInst.destroy();
+
+  catChartInst = new Chart(document.getElementById('catChart'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(cats),
+      datasets: [{ data: Object.values(cats), backgroundColor: ['#58A6FF','#3FB950','#F0883E','#F85149','#BC8CFF','#79C0FF','#56D364'] }]
+    },
+    options: { plugins: { legend: { labels: { color:'#C9D1D9', font:{size:11} } } }, responsive:true }
+  });
+
+  brandChartInst = new Chart(document.getElementById('brandChart'), {
+    type: 'bar',
+    data: {
+      labels: topBrands.map(b => b[0]),
+      datasets: [{ data: topBrands.map(b => b[1]), backgroundColor: '#1F6FEB', borderRadius: 4 }]
+    },
+    options: {
+      indexAxis: 'y',
+      plugins: { legend: { display:false } },
+      scales: {
+        x: { ticks: { color:'#8B949E' }, grid: { color:'#21262D' } },
+        y: { ticks: { color:'#C9D1D9', font:{size:11} }, grid: { display:false } }
+      }
+    }
+  });
+
+  // 타산업 기술
+  const crossItems = results.flatMap(r => (r.cross_industry_tech || []).map(t => ({ tech: t, title: r.title })));
+  if (crossItems.length > 0) {
+    document.getElementById('crossSection').style.display = 'block';
+    document.getElementById('crossList').innerHTML = crossItems.map(c =>
+      `<div class="cross-item"><div class="cross-tech">• ${c.tech}</div><div class="cross-src">${c.title.slice(0,55)}</div></div>`
+    ).join('');
+  }
+
+  // 필터 버튼
+  const filterRow = document.getElementById('filterRow');
+  filterRow.innerHTML = '';
+  const allBtn = document.createElement('button');
+  allBtn.className = 'filter-btn active';
+  allBtn.textContent = '전체';
+  allBtn.onclick = () => { renderCards(results); document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active')); allBtn.classList.add('active'); };
+  filterRow.appendChild(allBtn);
+  Object.keys(cats).forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn';
+    btn.textContent = cat;
+    btn.onclick = () => { renderCards(results.filter(r => r.category === cat)); document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); };
+    filterRow.appendChild(btn);
+  });
+
+  renderCards(results);
+}
+
+function renderCards(results) {
+  const grid = document.getElementById('cardsGrid');
+  grid.innerHTML = results.map(r => {
+    const scoreColor = r.importance_score >= 7 ? '#3FB950' : r.importance_score >= 4 ? '#F0883E' : '#F85149';
+    const brands = (r.brands_mentioned || []).slice(0,4).map(b => `<span class="tag">${b.name}</span>`).join('');
+    const keywords = (r.keywords || []).slice(0,5).map(k => `<span class="keyword">${k}</span>`).join('');
+    const reqs = (r.user_requirements || []).slice(0,3).map(req => `<li>${req}</li>`).join('');
+    const cross = (r.cross_industry_tech || []).length > 0
+      ? `<div class="cross-badge">🔬 ${r.cross_industry_tech.join(', ')}</div>` : '';
+    return `<div class="card">
+      <div class="card-header">
+        <div class="card-title">${r.title}</div>
+        <div class="card-meta">
+          <span class="badge ${r.found ? 'ok' : 'fail'}">${r.found ? '✅ 검색됨' : '❌ 못찾음'}</span>
+          <span class="cat-badge">${r.category || '기타'}</span>
+          <span class="score-badge" style="color:${scoreColor}">⭐ ${r.importance_score}/10</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="sec-label">💡 인사이트</div>
+        <div class="insight-text">${r.insight || ''}</div>
+        ${reqs ? `<div class="sec-label">👥 사용자 요구</div><ul class="req-list">${reqs}</ul>` : ''}
+        <div class="tags-row">${brands}</div>
+        <div class="keywords-row">${keywords}</div>
+        ${cross}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function downloadExcel() {
+  if (!allResults.length) { alert('분석 결과가 없어요!'); return; }
+  const wb = XLSX.utils.book_new();
+
+  // 요약 시트
+  const rows1 = [['#','제목','카테고리','검색','중요도','인사이트','주요브랜드','키워드']];
+  allResults.forEach((r, i) => rows1.push([
+    i+1, r.title, r.category, r.found ? '✅' : '❌',
+    r.importance_score, r.insight,
+    (r.brands_mentioned||[]).slice(0,3).map(b=>b.name).join(', '),
+    (r.keywords||[]).slice(0,4).join(' | ')
+  ]));
+  const ws1 = XLSX.utils.aoa_to_sheet(rows1);
+  ws1['!cols'] = [{wch:4},{wch:45},{wch:12},{wch:6},{wch:6},{wch:50},{wch:25},{wch:30}];
+  XLSX.utils.book_append_sheet(wb, ws1, '요약');
+
+  // 상세 시트
+  const rows2 = [['#','제목','주요토픽','사용자요구','불만사항','추천제품']];
+  allResults.forEach((r, i) => rows2.push([
+    i+1, r.title, r.main_topic,
+    (r.user_requirements||[]).join('\n'),
+    (r.complaints||[]).join('\n'),
+    (r.top_products||[]).map(p=>`${p.product}: ${p.reason}`).join('\n')
+  ]));
+  const ws2 = XLSX.utils.aoa_to_sheet(rows2);
+  ws2['!cols'] = [{wch:4},{wch:40},{wch:35},{wch:35},{wch:30},{wch:35}];
+  XLSX.utils.book_append_sheet(wb, ws2, '상세분석');
+
+  // 타산업 시트
+  const rows3 = [['스레드 제목','타산업 기술','카테고리','중요도']];
+  allResults.filter(r => (r.cross_industry_tech||[]).length > 0).forEach(r =>
+    rows3.push([r.title, r.cross_industry_tech.join(', '), r.category, r.importance_score])
+  );
+  const ws3 = XLSX.utils.aoa_to_sheet(rows3);
+  ws3['!cols'] = [{wch:45},{wch:40},{wch:15},{wch:8}];
+  XLSX.utils.book_append_sheet(wb, ws3, '타산업기술');
+
+  const now = new Date();
+  const fname = `DW_인사이트_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}.xlsx`;
+  XLSX.writeFile(wb, fname);
+}
+</script>
+</body>
+</html>
